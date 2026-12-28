@@ -238,6 +238,9 @@ impl App {
         let mut st = State::new(cfg, look);
         crate::devices::HALO_TTL_SEC.store(crate::devices::ttl_from_minutes(st.cfg.bar.halo_timeout_min), Relaxed);
         st.user = util::user_name();
+        if st.cfg.bar.show_halo && !run.trial {
+            util::thread("halo-start", crate::devices::start_bundled_halo);
+        }
         st.todos = store::load(&file("todos.json"));
         st.own = store::load(&file("events.json"));
         st.stash = store::load(&file("stash.json"));
@@ -2037,6 +2040,9 @@ impl App {
         }
         if was.alerts.agents != now.alerts.agents {
             self.after(Tick::Agents, 0);
+        }
+        if !was.bar.show_halo && now.bar.show_halo && !self.run.trial {
+            util::thread("halo-start", crate::devices::start_bundled_halo);
         }
         if was.bar.halo_timeout_min != now.bar.halo_timeout_min {
             let ttl = crate::devices::ttl_from_minutes(now.bar.halo_timeout_min);

@@ -1,4 +1,4 @@
-# Local build 1.0.2-local.2
+# Local build 1.0.2-local.3
 
 This build is based on Smooth Orbit 1.0.2. The public release version remains 1.0.2 so the next newer GitHub release is still offered.
 
@@ -13,3 +13,5 @@ To configure optional Core Temp startup, run Install-CoreTemp.ps1 -RegisterStart
 The local source changes are not published to NuLevka's repository. Installing a future unmodified upstream release may replace the local updater fix. The downloaded Core Temp application remains in its own directory.
 
 The status bar displays the foreground application's keyboard language (RU, EN and other ISO language codes). It polls every 400 ms and retains the last external application's language while an Orbit panel has focus. Clicking the indicator opens Windows language settings.
+
+Halo Battery 2.1.1 is bundled offline with matching source and preserved licenses. Setup installs a separate per-user copy only when Halo is absent, seeds tray mode and status_file=true only for a new profile, and records the selected path. Orbit starts it when the Halo widget is enabled and no Halo process exists. Existing installs and profiles are preserved. ORBIT_SKIP_HALO=1 skips setup. VerifyOnly and TestFolder never install or launch Halo. Halo data is read from APPDATA to support redirected profiles.

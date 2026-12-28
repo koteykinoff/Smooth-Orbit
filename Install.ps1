@@ -1,6 +1,7 @@
 ﻿param([switch]$Update,[switch]$VerifyOnly,[switch]$Preview,[string]$TestFolder)
 $ErrorActionPreference='Stop'
 $SkipTemperature=$env:ORBIT_SKIP_TEMPERATURE -eq '1'
+$withHalo=$env:ORBIT_SKIP_HALO -ne '1'
 Set-Location -LiteralPath $PSScriptRoot
 $enhanced=Test-Path -LiteralPath '.\Syncthing.md'
 $installDir=Join-Path $env:LOCALAPPDATA 'Programs\SmoothOrbit'
@@ -14,6 +15,7 @@ function Get-OrbitHash($name){
     finally {$stream.Dispose();$algo.Dispose()}
 }
 function Test-OrbitPackage {
+    if(!(Test-Path -LiteralPath '.\SHA256SUMS')){throw 'This is a source archive. Download Smooth-Orbit-Enhanced.zip from Releases and extract the entire archive before running Install.cmd.'}
     $seen=@{}
     foreach($line in Get-Content -LiteralPath '.\SHA256SUMS'){
         if($line -notmatch '^([a-f0-9]{64})  ([a-z0-9._/-]+)$'){throw 'Invalid manifest'}
@@ -26,7 +28,7 @@ function Test-OrbitPackage {
         $rel=$f.FullName.Substring($PSScriptRoot.Length+1).Replace('\','/')
         if($rel -ne 'SHA256SUMS' -and !$seen[$rel]){throw "Unknown file ($rel). Extract into a clean folder."}
     }
-    foreach($need in 'bin/smooth.exe','bin/Silky/send.exe','config.toml','Install.ps1','modules/servers.py'){
+    foreach($need in 'bin/smooth.exe','bin/Silky/send.exe','config.toml','Install.ps1','modules/servers.py','Install-HaloBattery.ps1','third-party/HaloBattery/HaloBattery-2.1.1.zip','third-party/HaloBattery/HaloBattery-2.1.1-source.zip','third-party/HaloBattery/LICENSE','third-party/HaloBattery/THIRD_PARTY_LICENSES.md','third-party/HaloBattery/NOTICE.md'){
         if(!$seen[$need]){throw "Missing $need"}
     }
 }
@@ -54,7 +56,7 @@ if(!$Update -and !$TestFolder){
     $form=New-Object Windows.Forms.Form
     $form.Text="Smooth Orbit   /   $edition"
     $form.StartPosition='CenterScreen';$form.FormBorderStyle='FixedDialog';$form.MaximizeBox=$false
-    $form.ClientSize=New-Object Drawing.Size(570,550)
+    $form.ClientSize=New-Object Drawing.Size(570,590)
     $form.BackColor=[Drawing.Color]::FromArgb(24,27,34)
     $form.ForeColor=[Drawing.Color]::White
     $form.Font=New-Object Drawing.Font('Segoe UI',10)
@@ -90,10 +92,12 @@ if(!$Update -and !$TestFolder){
     $desc=if($enhanced){'После установки откроется инструкция по подключению. Доступ получают только устройства, которые ты сам добавишь.'}else{'В Standard нет модуля синхронизации. Он доступен в Enhanced.'}
     $label=Add-Control Label $desc 54 360 470 60
     $label.ForeColor=[Drawing.Color]::LightGray
-    $null=Add-Control Label 'Панель временно скрывает штатную панель задач. Выход через ПКМ.' 32 428 505 50
-    $cancel=Add-Control Button 'Отмена' 32 486 120 40
+    $halo=Add-Control CheckBox 'Halo Battery из комплекта · заряд беспроводных устройств' 32 422 505 30
+    $halo.Checked=$withHalo
+    $null=Add-Control Label 'Панель временно скрывает штатную панель задач. Выход через ПКМ.' 32 460 505 42
+    $cancel=Add-Control Button 'Отмена' 32 526 120 40
     $cancel.FlatStyle='Flat';$cancel.DialogResult='Cancel'
-    $ok=Add-Control Button 'Установить и запустить' 274 486 264 40
+    $ok=Add-Control Button 'Установить и запустить' 274 526 264 40
     $ok.FlatStyle='Flat';$ok.BackColor=[Drawing.Color]::FromArgb(190,219,255);$ok.ForeColor=[Drawing.Color]::Black
     $ok.DialogResult='OK';$form.AcceptButton=$ok;$form.CancelButton=$cancel
     if($Preview){
@@ -110,6 +114,7 @@ if(!$Update -and !$TestFolder){
     }
     if($form.ShowDialog() -ne 'OK'){exit 0}
     $atLogin=$start.Checked;$withVpn=$vpn.Checked;$withSync=$sync.Checked
+    $withHalo=$halo.Checked
     $startIncy=$withVpn -and $tray.Checked
     if($withVpn -and !(Test-Path -LiteralPath $incyPath)){
         $dialog=New-Object Windows.Forms.OpenFileDialog
@@ -161,6 +166,9 @@ if(!$TestFolder){
     if($startIncy){Set-IncyTray}
 }
 $null=New-Item -ItemType Directory -Force -Path $profileDir
+if(!$TestFolder -and $withHalo){
+    & (Join-Path $PSScriptRoot 'Install-HaloBattery.ps1')
+}
 if(!$TestFolder -and !$SkipTemperature){
     $temperatureTools=Join-Path $profileDir 'update-tools'
     [void][IO.Directory]::CreateDirectory($temperatureTools)
@@ -188,6 +196,7 @@ if(!$Update -or !$hadConfig){
     $settings=Set-Setting $settings 'show_incy' $withVpn
     $settings=Set-Setting $settings 'show_sync' $withSync
 }
+if($withHalo){$settings=Set-Setting $settings 'show_halo' $true}
 if(Test-Path $installDir){
     if(!(Test-Path $live)){throw 'Найден посторонний каталог на месте установки.'}
     Move-Item -LiteralPath $installDir -Destination $backup

@@ -19,6 +19,31 @@ pub struct Cell {
 
 pub type Cells = Vec<Cell>;
 
+/// Start the Halo installation selected by our installer; an existing Halo
+/// process owns the devices and must never be duplicated or interrupted.
+pub fn start_bundled_halo() {
+    use std::{os::windows::process::CommandExt, process::{Command, Stdio}};
+    use windows::Win32::{Foundation::CloseHandle, System::Diagnostics::ToolHelp::*};
+    unsafe {
+        let Ok(snapshot) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return };
+        let mut entry = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let mut ok = Process32FirstW(snapshot, &mut entry).is_ok();
+        let mut running = false;
+        while ok {
+            let n = entry.szExeFile.iter().position(|&c| c == 0).unwrap_or(entry.szExeFile.len());
+            if String::from_utf16_lossy(&entry.szExeFile[..n]).eq_ignore_ascii_case("HaloBattery.exe") { running = true; break; }
+            ok = Process32NextW(snapshot, &mut entry).is_ok();
+        }
+        let _ = CloseHandle(snapshot);
+        if running { return; }
+    }
+    let Ok(path) = std::fs::read_to_string(smooth_platform::util::data_dir().join("halo-path.txt")) else { return };
+    let path = std::path::Path::new(path.trim());
+    if !path.is_absolute() || !path.is_file() || !path.file_name().is_some_and(|s| s.eq_ignore_ascii_case("HaloBattery.exe")) { return; }
+    let _ = Command::new(path).current_dir(path.parent().unwrap()).creation_flags(0x08000000)
+        .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
+}
+
 #[derive(Default)]
 pub struct Devices {
     pub saved: Cells,
@@ -568,7 +593,9 @@ pub fn cells() -> Cells {
 }
 
 pub fn cells_with_ttl(ttl_sec: u64) -> Cells {
-    let root = std::path::PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default()).join(r"AppData\Roaming\HaloBattery");
+    let roaming = std::env::var_os("APPDATA").map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default()).join(r"AppData\Roaming"));
+    let root = roaming.join("HaloBattery");
     let read = |name: &str| std::fs::read(root.join(name)).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()).unwrap_or_default();
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
     let status = read("status.json");

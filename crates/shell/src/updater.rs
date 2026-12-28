@@ -8,7 +8,8 @@ use std::process::{Command, Stdio};
 use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 use std::time::{Duration,Instant};
 
-const MAX_ZIP_BYTES: usize = 64 << 20;
+// The offline Halo binary and corresponding source are included in the package.
+const MAX_ZIP_BYTES: usize = 256 << 20;
 const MAX_SUMS_BYTES: usize = 1 << 20;
 const MAX_API_BYTES: usize = 2 << 20;
 
