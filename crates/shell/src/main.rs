@@ -49,6 +49,13 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let arg = |i: usize| args.get(i).map_or("", |s| s.as_str());
     let first = arg(0);
+    if first=="--check-temps"{
+        let mut sampler=smooth_platform::temps::TempSampler::default();
+        let value=sampler.sample(smooth_platform::gpu::temperature());
+        let path=util::data_dir().join("temperature-status.json");
+        let _=std::fs::write(path,serde_json::json!({"cpu_celsius":value.cpu,"gpu_celsius":value.gpu,"cpu_source":value.cpu_source}).to_string());
+        std::process::exit(if value.cpu.is_some(){0}else{3});
+    }
     if first=="--check-gpu-top" {
         let mut sampler=smooth_platform::stats::Sampler::default();
         for _attempt in 0..3 {

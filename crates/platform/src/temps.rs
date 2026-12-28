@@ -429,7 +429,7 @@ impl TempSampler {
             }
         }
         if cpu.is_none() {
-            if let Some(m) = MappedMemory::open(&["CoreTempMappingObjectEx", "CoreTempMappingObject"]) {
+            if let Some(m) = MappedMemory::open(&["CoreTempMappingObjectEx", "CoreTempMappingObject", r"Global\CoreTempMappingObjectEx", r"Global\CoreTempMappingObject"]) {
                 if let Some(c) = parse_coretemp(m.bytes()) {
                     cpu = Some(c);
                     cpu_source = Some("Core Temp");

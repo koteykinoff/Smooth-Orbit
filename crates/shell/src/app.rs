@@ -332,6 +332,7 @@ impl App {
             a.at(t, now);
         }
         if smooth_core::UPDATE_REPO.is_some() {
+            crate::updater::resume(a.link.clone());
             a.after(Tick::UpdateCheck, 20_000);
         }
         a.arrived();

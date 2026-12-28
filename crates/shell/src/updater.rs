@@ -5,7 +5,8 @@ use smooth_platform::web;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use windows::Win32::System::Threading::{CREATE_NO_WINDOW, DETACHED_PROCESS};
+use windows::Win32::System::Threading::CREATE_NO_WINDOW;
+use std::time::{Duration,Instant};
 
 const MAX_ZIP_BYTES: usize = 64 << 20;
 const MAX_SUMS_BYTES: usize = 1 << 20;
@@ -321,31 +322,98 @@ pub fn download_and_install(info: ReleaseInfo, link: Link) {
 
     link.send(Msg::UpdateState(UpdateState::Installing(info.tag.clone())));
 
-    let work_dir = install_ps1.parent().unwrap_or(&extract_dir);
-    let spawn = Command::new("powershell.exe")
-        .args([
-            "-NoProfile",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-File",
-            &install_ps1.to_string_lossy(),
-            "-Update",
-        ])
-        .current_dir(work_dir)
-        .creation_flags(CREATE_NO_WINDOW.0 | DETACHED_PROCESS.0)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn();
-    if let Err(e) = spawn {
-        let _ = std::fs::remove_dir_all(&stage);
-        link.send(Msg::UpdateState(UpdateState::Error(e.to_string())));
+    let result=run_installer(&install_ps1,&stage,&info.tag);
+    link.send(Msg::UpdateState(match result{Ok(())=>UpdateState::UpToDate,Err(e)=>UpdateState::Error(e)}));
+}
+
+fn status_file()->PathBuf {smooth_platform::util::data_dir().join("updates/status.json")}
+fn status_result(file:&Path)->Option<Result<(),String>>{
+    let value:serde_json::Value=serde_json::from_slice(&std::fs::read(file).ok()?).ok()?;
+    match value["phase"].as_str()?{
+        "complete"=>Some(Ok(())),
+        "error"=>Some(Err(value["message"].as_str().unwrap_or("Update failed").into())),
+        _=>None,
     }
+}
+fn installer_command(runner:&Path,installer:&Path,status:&Path,log:&Path,tag:&str,target:&Path,hash:&str)->Command{
+    let mut command=Command::new("powershell.exe");
+    command.args(["-NoProfile","-ExecutionPolicy","Bypass","-File"]).arg(runner)
+      .arg("-Installer").arg(installer).arg("-StatusFile").arg(status).arg("-LogFile").arg(log)
+      .arg("-Tag").arg(tag).arg("-TargetExecutable").arg(target).arg("-ExpectedHash").arg(hash)
+      .creation_flags(CREATE_NO_WINDOW.0).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    command
+}
+fn run_installer(installer:&Path,stage:&Path,tag:&str)->Result<(),String>{
+    let dir=smooth_platform::util::data_dir().join("updates");
+    std::fs::create_dir_all(&dir).map_err(|e|e.to_string())?;
+    let status=status_file();let log=dir.join("update.log");
+    let runner=stage.join("apply-update.ps1");
+    std::fs::write(&runner,include_str!("update_runner.ps1")).map_err(|e|e.to_string())?;
+    let target=std::env::current_exe().map_err(|e|e.to_string())?;
+    let new_exe=installer.parent().ok_or("Missing package directory")?.join("bin/smooth.exe");
+    let hash=sha256_hex(&std::fs::read(&new_exe).map_err(|e|e.to_string())?)?;
+    std::fs::write(&status,serde_json::json!({"phase":"starting","tag":tag,"updated_unix":smooth_platform::util::now()}).to_string()).map_err(|e|e.to_string())?;
+    let mut child=installer_command(&runner,installer,&status,&log,tag,&target,&hash).spawn().map_err(|e|e.to_string())?;
+    let since=Instant::now();
+    loop{
+        if let Some(result)=status_result(&status){return result;}
+        if let Some(code)=child.try_wait().map_err(|e|e.to_string())?{
+            return Err(format!("Update runner exited ({code}) without a result. See {}",log.display()));
+        }
+        if since.elapsed()>Duration::from_secs(195){return Err(format!("Update timed out. See {}",log.display()));}
+        std::thread::sleep(Duration::from_millis(250));
+    }
+}
+pub fn resume(link:Link){
+    let file=status_file();
+    if !file.is_file(){return}
+    smooth_platform::util::thread("update-result",move||{
+        let since=Instant::now();
+        loop{
+            if let Some(result)=status_result(&file){
+                link.send(Msg::UpdateState(match result{Ok(())=>UpdateState::UpToDate,Err(e)=>UpdateState::Error(e)}));return
+            }
+            if since.elapsed()>Duration::from_secs(195){
+                link.send(Msg::UpdateState(UpdateState::Error("Previous update did not finish. See updates/update.log.".into())));return
+            }
+            std::thread::sleep(Duration::from_millis(500));
+        }
+    });
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn installer_runner_reports_success_failure_and_timeout(){
+        let stamp=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let root=std::env::temp_dir().join(format!("orbit-updater-test-{}-{stamp}",std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let runner=root.join("runner.ps1");std::fs::write(&runner,include_str!("update_runner.ps1")).unwrap();
+        let target=root.join("installed.bin");std::fs::write(&target,b"test build").unwrap();
+        let hash=sha256_hex(b"test build").unwrap();
+        for (name,script,expected_hash,success) in [
+            ("success","param([switch]$Update)\nWrite-Output 'Installer completed'",hash.as_str(),true),
+            ("error","param([switch]$Update)\nthrow 'intentional installer failure'",hash.as_str(),false),
+            ("timeout","param([switch]$Update)\nStart-Sleep -Seconds 15",hash.as_str(),false),
+            ("unchanged","param([switch]$Update)\nexit 0","0000",false),
+        ]{
+            let installer=root.join(format!("{name}.ps1"));std::fs::write(&installer,script).unwrap();
+            let status=root.join(format!("{name}.json"));let log=root.join(format!("{name}.log"));
+            let mut child=installer_command(&runner,&installer,&status,&log,"v1.0.3",&target,expected_hash)
+              .arg("-TimeoutSeconds").arg("2").spawn().unwrap();
+            let since=Instant::now();
+            let code=loop{if let Some(c)=child.try_wait().unwrap(){break c}
+                if since.elapsed()>Duration::from_secs(12){let _=child.kill();panic!("runner hung in {name}")}
+                std::thread::sleep(Duration::from_millis(50));
+            };
+            assert_eq!(code.success(),success,"{name}");
+            assert_eq!(status_result(&status).expect("runner must report a final status").is_ok(),success,"{name}");
+            if name=="error"{assert!(std::fs::read_to_string(log.with_extension("log.errors")).unwrap().contains("intentional installer failure"));}
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn trusted_github_urls() {

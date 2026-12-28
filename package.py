@@ -8,7 +8,7 @@ import tempfile
 import shutil
 
 ROOT = Path(__file__).resolve().parent
-COMMON = ['Install.cmd','Install.ps1','README.md','NOTICE.md','CHANGELOG.md','LICENSE','config.toml','BUILD.md']
+COMMON = ['Install.cmd','Install.ps1','Install-CoreTemp.ps1','LOCAL-CHANGES.md','README.md','NOTICE.md','CHANGELOG.md','LICENSE','config.toml','BUILD.md']
 RES = ['docs/logo.png','docs/settings-look.png','docs/dock.png','docs/localsend.png','docs/about.png']
 EXTRA = ['Syncthing.md','LAN.txt','Server.txt']
 BINS = ['smooth.exe','Silky/send.exe','Silky/Silky.dll','Silky/Silky.deps.json','Silky/Silky.runtimeconfig.json']

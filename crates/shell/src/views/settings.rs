@@ -802,6 +802,8 @@ fn rows(l: &mut List, p: Page) {
                             }
                             crate::updater::UpdateState::Error(msg) => {
                                 l.button(tr("Update check failed"), msg, tr("Retry"), Act::CheckUpdate);
+                                let log=smooth_platform::util::data_dir().join("updates/update.log.errors");
+                                if log.is_file(){l.button("Журнал обновления", "Причина последнего сбоя", "Открыть", Act::Reveal(log.to_string_lossy().into_owned()));}
                                 l.button(tr("Open Releases"), repo, tr("Open"), Act::Url(format!("https://github.com/{repo}/releases")));
                             }
                             crate::updater::UpdateState::Idle => {

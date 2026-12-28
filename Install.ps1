@@ -1,5 +1,6 @@
 ﻿param([switch]$Update,[switch]$VerifyOnly,[switch]$Preview,[string]$TestFolder)
 $ErrorActionPreference='Stop'
+$SkipTemperature=$env:ORBIT_SKIP_TEMPERATURE -eq '1'
 Set-Location -LiteralPath $PSScriptRoot
 $enhanced=Test-Path -LiteralPath '.\Syncthing.md'
 $installDir=Join-Path $env:LOCALAPPDATA 'Programs\SmoothOrbit'
@@ -160,6 +161,13 @@ if(!$TestFolder){
     if($startIncy){Set-IncyTray}
 }
 $null=New-Item -ItemType Directory -Force -Path $profileDir
+if(!$TestFolder -and !$SkipTemperature){
+    $temperatureTools=Join-Path $profileDir 'update-tools'
+    [void][IO.Directory]::CreateDirectory($temperatureTools)
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Install-CoreTemp.ps1') -Destination $temperatureTools -Force
+    try { & (Join-Path $temperatureTools 'Install-CoreTemp.ps1') }
+    catch { Write-Warning ('CPU temperature setup: '+$_.Exception.Message+'. You can rerun update-tools\Install-CoreTemp.ps1 later.') }
+}
 $parent=Split-Path $installDir
 $null=New-Item -ItemType Directory -Force -Path $parent
 $stage=Join-Path $parent ('Orbit-stage-'+[guid]::NewGuid().ToString('N'))
@@ -201,6 +209,10 @@ try {
     throw
 }
 Set-OrbitShortcut (Join-Path ([Environment]::GetFolderPath('Programs')) 'Smooth Orbit.lnk') $live $false
+if(!$Update -and !$TestFolder -and !$SkipTemperature){
+    try { & (Join-Path $profileDir 'update-tools\Install-CoreTemp.ps1') -Start }
+    catch { Write-Warning ('Core Temp needs Windows administrator approval on first launch: '+$_.Exception.Message) }
+}
 if(!$Update){
     $run='HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
     if($atLogin){Set-ItemProperty $run -Name 'Smooth Orbit' -Value ('"'+$live+'"')}
