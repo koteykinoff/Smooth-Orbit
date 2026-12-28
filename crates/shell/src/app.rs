@@ -36,6 +36,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 pub enum Tick {
     SyncReset,
     Minute,
+    InputLanguage,
     Second,
     Stats,
     /// Something the pill shows has run out.
@@ -328,7 +329,7 @@ impl App {
         a.wallpaper();
         a.power();
         let now = Instant::now();
-        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
+        for t in [Tick::Minute, Tick::InputLanguage, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
             a.at(t, now);
         }
         if smooth_core::UPDATE_REPO.is_some() {
@@ -529,6 +530,15 @@ impl App {
 
     fn tick(&mut self, t: Tick) {
         match t {
+            Tick::InputLanguage => {
+                if let Some(language) = keys::input_language() {
+                    if self.st.input_language != language {
+                        self.st.input_language = language;
+                        self.dirty |= topic::CLOCK;
+                    }
+                }
+                self.after(Tick::InputLanguage, 400);
+            }
             Tick::Minute => {
                 self.st.now = util::local_now();
                 self.dirty |= topic::CLOCK | topic::AGENDA;

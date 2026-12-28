@@ -560,6 +560,10 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     f.sized(&format!("{}%", b.percent), "88%", 12.5, 400, c.dim);
                 }
             });
+            chunk(f, "Язык клавиатуры", format!("Текущая раскладка: {} · Win+Пробел — сменить", st.input_language),
+                Act::Launch("ms-settings:regionlanguage".into()), true, &mut |f| {
+                    f.sized(&st.input_language, "ENG", 12.5, 600, c.text);
+                });
             let now = smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
             chunk(f, "Календарь", now, Act::Toggle(What::Home), false, &mut |f| {
                 f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, c.dim);

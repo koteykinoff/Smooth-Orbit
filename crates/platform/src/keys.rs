@@ -9,6 +9,23 @@ use windows::Win32::System::Threading::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
+/// Input language of the foreground app. Keep the last app's language while our
+/// own popovers have focus, rather than displaying the shell thread's layout.
+pub fn input_language() -> Option<String> {
+    unsafe {
+        let window = GetForegroundWindow();
+        if window.is_invalid() { return None; }
+        let mut pid = 0;
+        let thread = GetWindowThreadProcessId(window, Some(&mut pid));
+        if thread == 0 || pid == GetCurrentProcessId() { return None; }
+        let language = (GetKeyboardLayout(thread).0 as usize & 0xffff) as u32;
+        let mut text = [0u16; 16];
+        let n = windows::Win32::Globalization::GetLocaleInfoW(
+            language, windows::Win32::Globalization::LOCALE_SISO639LANGNAME, Some(&mut text));
+        (n > 1).then(|| String::from_utf16_lossy(&text[..(n as usize - 1)]).to_uppercase())
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Key {
     /// The Windows key on its own.

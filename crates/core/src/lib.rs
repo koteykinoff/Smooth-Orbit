@@ -26,7 +26,7 @@ pub use smooth_shapes::{color, geom, rect, Rect};
 pub const APP: &str = "Smooth Orbit";
 pub const BRAND: &str = APP;
 pub const VERSION: &str = "1.0.2";
-pub const BUILD: &str = "1.0.2-local.1";
+pub const BUILD: &str = "1.0.2-local.2";
 pub const EDITION_DESC: &str = "Smooth fork by Nulevka";
 pub const RELEASE_DATE: &str = "2026-12-27";
 pub const UPDATE_REPO: Option<&str> = Some("NuLevka/Smooth-Orbit");

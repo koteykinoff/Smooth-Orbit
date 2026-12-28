@@ -1,4 +1,4 @@
-# Local build 1.0.2-local.1
+# Local build 1.0.2-local.2
 
 This build is based on Smooth Orbit 1.0.2. The public release version remains 1.0.2 so the next newer GitHub release is still offered.
 
@@ -11,3 +11,5 @@ Core Temp requires Windows administrator approval to read CPU hardware sensors. 
 To configure optional Core Temp startup, run Install-CoreTemp.ps1 -RegisterStartup -Start from an administrator-approved PowerShell. This creates a task for the current user. This step is separate from the automatic download.
 
 The local source changes are not published to NuLevka's repository. Installing a future unmodified upstream release may replace the local updater fix. The downloaded Core Temp application remains in its own directory.
+
+The status bar displays the foreground application's keyboard language (RU, EN and other ISO language codes). It polls every 400 ms and retains the last external application's language while an Orbit panel has focus. Clicking the indicator opens Windows language settings.
